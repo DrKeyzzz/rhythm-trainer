@@ -1444,7 +1444,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
   }
   function lobby(note) {
     T.running = false;
-    const t = T.doc, r = T.result, p = profile(), used = r ? r.tries : 0, block = left() === 0, pc = pickClef(), lc = lockedClef();
+    const t = T.doc, r = T.result, p = profile(), used = r ? r.tries : 0, st = t.state || 'run', block = left() === 0 || st !== 'run', pc = pickClef(), lc = lockedClef();
     if (pc && !lc && !MTGClef.clefs().includes(T.clef)) T.clef = MTGClef.remembered();
     const e = show(`
       <h2>${esc(t.className || '')}</h2><h1>This is a test</h1><h2 style="color:#fff">${esc(t.name)}</h2>
@@ -1459,7 +1459,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
       ${pc && !lc ? `<div id="mtgClef"><small style="display:block;margin-bottom:6px;font:700 12px Arial,Helvetica,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#93a6c8">Your clef (locked once you begin)</small>${MTGClef.row(T.clef, true)}</div>` : ''}
       ${note ? `<p class="err" role="alert">${esc(note)}</p>` : ''}
       <p style="font-size:16px;color:#93a6c8">Reloading or leaving the page after you begin counts as a try.</p>
-      ${block ? '<p class="err">You have used all your tries for this test.</p>' : ''}
+      ${block ? `<p class="err">${st === 'paused' ? 'Your teacher paused this test. Wait, then reload this page.' : st === 'ended' ? 'Your teacher ended this test.' : 'You have used all your tries for this test.'}</p>` : ''}
       <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
         <button class="go" type="button" id="mtgGo" data-focus${block || (pc && !lc && !T.clef) ? ' disabled' : ''}>${used ? 'Begin another try' : 'Begin the test'}</button>
         <button class="alt" type="button" id="mtgHome">Back to home</button>
@@ -1469,12 +1469,25 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
     const ce = e.querySelector('#mtgClef'); if (ce) MTGClef.bind(ce, c => { T.clef = c; const g = e.querySelector('#mtgGo'); if (g && !block) g.disabled = false; });
   }
   const ref = ({ fs, db }) => fs.doc(db, 'test_results', T.id + '_' + sidOf(profile()));
+  const stateCover = function(state) {   // Pause / End by the teacher (2026-12-11): a cover over the game while tests/<id>.state is 'paused' or 'ended'
+    let c = document.getElementById('mtgTState');
+    if (state !== 'paused' && state !== 'ended') { if (c) c.remove(); return; }
+    if (!c) { c = document.createElement('div'); c.id = 'mtgTState'; c.style.cssText = 'position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;background:rgba(4,8,18,.9);color:#fff;font:700 24px/1.4 system-ui,sans-serif;text-align:center;padding:24px'; document.body.appendChild(c); }
+    c.innerHTML = state === 'paused' ? '<div><div style="font-size:56px">⏸</div>Your teacher paused the test.<br><span style="font-size:16px;font-weight:500;opacity:.85">Hands off. It goes on when your teacher presses Resume.</span></div>'
+      : '<div><div style="font-size:56px">⏹</div>Your teacher ended the test.<br><span style="font-size:16px;font-weight:500;opacity:.85">Your answers are saved.</span><br><a href="/" style="color:#ffd34d;font-size:18px">Back to home</a></div>';
+  }
+  let unsubState = null;
+  function watchState() {   // while a try runs, follow the teacher's Pause / Resume / End
+    if (unsubState) return;
+    run(f => { unsubState = f.fs.onSnapshot(f.fs.doc(f.db, 'tests', T.id), s => { const st = (s.data() || {}).state || 'run'; if (T.doc) T.doc.state = st; if (T.running || st !== 'ended') stateCover(T.running || st === 'ended' ? st : 'run'); if (st === 'ended') T.running = false; }); }).catch(() => {});
+  }
   async function begin() {
     const t = T.doc, p = profile(); if (!p || left() === 0) return;
     const clef = pickClef() ? (lockedClef() || T.clef) : ''; if (pickClef() && !clef) return;
     const b = document.getElementById('mtgGo'); if (b) { b.disabled = true; b.textContent = 'Starting...'; }
     const next = { test: T.id, class_code: t.class_code, owner: t.owner, game: t.game, sid: sidOf(p), student: nameOf(p), tries: (T.result ? T.result.tries : 0) + 1,
-      best: T.result ? T.result.best : 0, best_acc: T.result ? T.result.best_acc : 0, best_score: T.result ? T.result.best_score : 0, ...(clef ? { clef } : {}) };
+      best: T.result ? T.result.best : 0, best_acc: T.result ? T.result.best_acc : 0, best_score: T.result ? T.result.best_score : 0, ...(clef ? { clef } : {}),
+      log: ((T.result && Array.isArray(T.result.log)) ? T.result.log : []).slice(-19).concat([{ s: Date.now(), v: -1 }]) };   // each try: s = started, e = ended, v = result (-1 = not finished) (2026-12-11)
     try { await run(f => f.fs.setDoc(ref(f), { ...next, updated_at: f.fs.serverTimestamp() })); T.result = next; }
     catch (e) { return lobby("Couldn't start the test: " + errText(e) + ' Try again.'); }
     // the teacher's settings go through the game's own ?settings= reader, so they are applied exactly like a normal assignment link
@@ -1485,7 +1498,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
       const u2 = new URL(location.href); u2.searchParams.delete('settings'); history.replaceState(null, '', u2.pathname + u2.search + u2.hash);
     } catch (e) { console.warn('test settings:', e); }
     if (clef) MTGClef.remember(clef);
-    hide(); T.running = true; T.allow = true; setTimeout(() => { T.allow = false; }, 2500);   // some games start a moment later (a view transition)
+    hide(); T.running = true; T.allow = true; watchState(); setTimeout(() => { T.allow = false; }, 2500);   // some games start a moment later (a view transition)
     T.cfg.start();
   }
   async function finish(r) {
@@ -1494,8 +1507,9 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
     const acc = Math.max(0, Math.min(100, Math.round(r.acc || 0))), score = Math.max(0, Math.min(1000000, Math.round(r.score || 0)));
     const value = metric(acc, score), t = T.doc, cur = T.result || { best: 0, tries: 1 };
     const improved = value > cur.best; let saved = true;
-    if (improved) {
-      const next = { ...T.result, best: value, best_acc: acc, best_score: score };
+    {   // every finished try is saved now (its result goes in the log); the best only changes when it improved
+      const log = (Array.isArray(T.result && T.result.log) ? T.result.log : []).slice(); if (log.length) log[log.length - 1] = { ...log[log.length - 1], e: Date.now(), v: value };
+      const next = { ...T.result, ...(improved ? { best: value, best_acc: acc, best_score: score } : {}), log };
       try { await run(f => f.fs.setDoc(ref(f), { ...next, updated_at: f.fs.serverTimestamp() })); T.result = next; } catch (e) { saved = false; }
     }
     const lf = left(), early = !!r.quit;
