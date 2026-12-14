@@ -1440,7 +1440,17 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
   // At least MIN_N answers (2026-12-14, David: lock tests down): an accuracy test ended with fewer answers counts the missing ones as wrong,
   // so 3 right and End is not 100%. Answers are counted from the game's own MTG_HIST 'mtghist' events. The Big Score is a fixed 5 layers, so not counted.
   const minN = () => Math.max(1, Math.min(500, +(T.doc && T.doc.min_n) || 20)), minOn = () => T.cfg && T.cfg.game !== 'rhythm' && T.doc && T.doc.grade !== 'score';
-  addEventListener('mtghist', e => { if (T.running && e.detail && e.detail.type === 'note') T.n = (T.n || 0) + 1; });
+  addEventListener('mtghist', e => { if (T.running && e.detail && e.detail.type === 'note') { T.n = (T.n || 0) + 1; if (e.detail.ok) T.r = (T.r || 0) + 1; } });
+  // Live progress (2026-12-14, David: teachers watch a test as it runs): while a try runs, answers so far go to test_results.prog
+  // at most once a minute (only when they changed) and when the tab is hidden. Finishing a try writes the whole doc, which drops prog.
+  let progTimer = null;
+  function progSend() {
+    if (T.try || !T.running || !profile() || (T.n || 0) === T.pn) return;
+    const n = Math.min(1000, T.n || 0); T.pn = T.n || 0;
+    const of = T.cfg && T.cfg.game === 'rhythm' ? 0 : minOn() ? minN() : 0;
+    run(f => f.fs.updateDoc(ref(f), { prog: { n, r: Math.min(n, T.r || 0), of, at: f.fs.serverTimestamp() }, updated_at: f.fs.serverTimestamp() })).catch(() => {});
+  }
+  addEventListener('visibilitychange', () => { if (document.hidden) progSend(); });
   const home = () => { location.href = HUB; };
   // "Student picks" clef (2026-12-09): picked on this screen before the first try, then the same clef for every try
   const pickClef = () => !!(T.doc && T.doc.settings && T.doc.settings.clef === 'pick' && window.MTGClef);
@@ -1508,12 +1518,12 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
       const u2 = new URL(location.href); u2.searchParams.delete('settings'); history.replaceState(null, '', u2.pathname + u2.search + u2.hash);
     } catch (e) { console.warn('test settings:', e); }
     if (clef && !T.try) MTGClef.remember(clef);
-    hide(); T.n = 0; T.running = true; T.allow = true; if (!T.try) watchState(); setTimeout(() => { T.allow = false; }, 2500);   // some games start a moment later (a view transition)
+    hide(); T.n = 0; T.r = 0; T.pn = 0; T.running = true; clearInterval(progTimer); if (!T.try) progTimer = setInterval(progSend, 60000); T.allow = true; if (!T.try) watchState(); setTimeout(() => { T.allow = false; }, 2500);   // some games start a moment later (a view transition)
     T.cfg.start();
   }
   async function finish(r) {
     if (!T.active || !T.running || !T.doc) return false;
-    T.running = false;
+    T.running = false; clearInterval(progTimer);
     let acc = Math.max(0, Math.min(100, Math.round(r.acc || 0))); const score = Math.max(0, Math.min(1000000, Math.round(r.score || 0)));
     let short = false; if (minOn() && (T.n || 0) < minN() && acc > 0) { acc = Math.round(acc * (T.n || 0) / minN()); short = true; }
     const value = metric(acc, score), t = T.doc, cur = T.result || { best: 0, tries: 1 };
@@ -1521,7 +1531,8 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
     const improved = value > cur.best || (t.grade !== 'score' && value === cur.best && score > (+cur.best_score || 0)); let saved = true;
     {   // every finished try is saved now (its result goes in the log); the best only changes when it improved
       const log = (Array.isArray(T.result && T.result.log) ? T.result.log : []).slice(); if (log.length) log[log.length - 1] = { ...log[log.length - 1], e: Date.now(), v: value };
-      const next = { ...T.result, ...(improved ? { best: value, best_acc: acc, best_score: score } : {}), log };
+      const { prog: _p, ...was } = T.result || {};   // a finished try drops its live progress
+      const next = { ...was, ...(improved ? { best: value, best_acc: acc, best_score: score } : {}), log };
       if (T.try) T.result = next;
       else try { await run(f => f.fs.setDoc(ref(f), { ...next, updated_at: f.fs.serverTimestamp() })); T.result = next; } catch (e) { saved = false; }
     }
