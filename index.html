@@ -1343,6 +1343,10 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
   window.MTGTest = T;
   if (!T.active) { T.setup = () => {}; T.finish = () => false; T.menu = () => false; T.canStart = () => true; return; }
   document.documentElement.classList.add('mtg-testmode');
+  // Teacher try (2026-12-14, David: 'play as student'): ?test=<id>&try=1 from the dashboard. Works open, closed or upcoming; no sign-in;
+  // nothing is saved: no try, no result, and this tab plays as a guest (no practice minutes, coins or Stars) until it leaves the page.
+  T.try = q.get('try') === '1';
+  if (T.try) { try { const was = sessionStorage.getItem('music_guest'); sessionStorage.setItem('music_guest', '1'); addEventListener('pagehide', () => { try { if (was === null) sessionStorage.removeItem('music_guest'); else sessionStorage.setItem('music_guest', was); } catch (e) {} }); } catch (e) {} }
 
   // ---- sign-in (shared by every game) ----
   const profile = () => { try { if (sessionStorage.getItem('music_guest') === '1') return null; const p = JSON.parse(localStorage.getItem('rdt_profile_v1') || 'null'); return p && p.first && p.init ? p : null; } catch (e) { return null; } };
@@ -1430,7 +1434,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
   }
   const hide = () => { const e = document.getElementById('mtgts'); if (e) e.hidden = true; rootEls().forEach(r => { r.inert = false; }); };
   const tries = t => t.tries ? (t.tries === 1 ? 'One and done' : `${t.tries} tries, best score counts`) : 'Unlimited tries, best score counts';
-  const left = () => T.doc.tries ? Math.max(0, T.doc.tries - (T.result ? T.result.tries : 0)) : Infinity;
+  const left = () => T.try ? Infinity : T.doc.tries ? Math.max(0, T.doc.tries - (T.result ? T.result.tries : 0)) : Infinity;
   const unit = () => T.doc.grade === 'score' ? '' : '%';
   const metric = (acc, score) => T.doc.grade === 'score' ? score : acc;
   // At least MIN_N answers (2026-12-14, David: lock tests down): an accuracy test ended with fewer answers counts the missing ones as wrong,
@@ -1448,13 +1452,14 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
   }
   function lobby(note) {
     T.running = false;
-    const t = T.doc, r = T.result, p = profile(), used = r ? r.tries : 0, st = t.state || 'run', block = left() === 0 || st !== 'run', pc = pickClef(), lc = lockedClef();
+    const t = T.doc, r = T.result, p = profile(), used = r ? r.tries : 0, st = t.state || 'run', block = !T.try && (left() === 0 || st !== 'run'), pc = pickClef(), lc = lockedClef();
     if (pc && !lc && !MTGClef.clefs().includes(T.clef)) T.clef = MTGClef.remembered();
     const e = show(`
+      ${T.try ? '<p class="err" role="status" style="margin-top:0">Teacher try: this is what students see. Nothing is saved.</p>' : ''}
       <h2>${esc(t.className || '')}</h2><h1>This is a test</h1><h2 style="color:#fff">${esc(t.name)}</h2>
       <p>Take your time. Read each question carefully and do your best. Once you begin, the settings are locked.</p>
       <div class="facts">
-        <div class="fact"><small>Student</small><b style="font-size:22px">${esc(p ? nameOf(p) : '')}</b></div>
+        <div class="fact"><small>Student</small><b style="font-size:22px">${esc(T.try ? 'Teacher try' : p ? nameOf(p) : '')}</b></div>
         <div class="fact"><small>Tries</small><b style="font-size:22px">${esc(tries(t))}</b></div>
         <div class="fact"><small>Tries used</small><b>${used}${t.tries ? ' / ' + t.tries : ''}</b></div>
         <div class="fact"><small>Your best</small><b>${used ? esc(r.best + unit()) : '–'}</b></div>
@@ -1486,13 +1491,14 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
     run(f => { unsubState = f.fs.onSnapshot(f.fs.doc(f.db, 'tests', T.id), s => { const st = (s.data() || {}).state || 'run'; if (T.doc) T.doc.state = st; if (T.running || st !== 'ended') stateCover(T.running || st === 'ended' ? st : 'run'); if (st === 'ended') T.running = false; }); }).catch(() => {});
   }
   async function begin() {
-    const t = T.doc, p = profile(); if (!p || left() === 0) return;
+    const t = T.doc, p = profile(); if ((!p && !T.try) || left() === 0) return;
     const clef = pickClef() ? (lockedClef() || T.clef) : ''; if (pickClef() && !clef) return;
     const b = document.getElementById('mtgGo'); if (b) { b.disabled = true; b.textContent = 'Starting...'; }
-    const next = { test: T.id, class_code: t.class_code, owner: t.owner, game: t.game, sid: sidOf(p), student: nameOf(p), tries: (T.result ? T.result.tries : 0) + 1,
+    const next = { test: T.id, class_code: t.class_code, owner: t.owner, game: t.game, sid: p ? sidOf(p) : '', student: p ? nameOf(p) : 'Teacher try', tries: (T.result ? T.result.tries : 0) + 1,
       best: T.result ? T.result.best : 0, best_acc: T.result ? T.result.best_acc : 0, best_score: T.result ? T.result.best_score : 0, ...(clef ? { clef } : {}),
       log: ((T.result && Array.isArray(T.result.log)) ? T.result.log : []).slice(-19).concat([{ s: Date.now(), v: -1 }]) };   // each try: s = started, e = ended, v = result (-1 = not finished) (2026-12-11)
-    try { await run(f => f.fs.setDoc(ref(f), { ...next, updated_at: f.fs.serverTimestamp() })); T.result = next; }
+    if (T.try) T.result = next;   // teacher try: kept on this page only
+    else try { await run(f => f.fs.setDoc(ref(f), { ...next, updated_at: f.fs.serverTimestamp() })); T.result = next; }
     catch (e) { return lobby("Couldn't start the test: " + errText(e) + ' Try again.'); }
     // the teacher's settings go through the game's own ?settings= reader, so they are applied exactly like a normal assignment link
     try {
@@ -1501,8 +1507,8 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
       if (T.cfg.apply) T.cfg.apply();
       const u2 = new URL(location.href); u2.searchParams.delete('settings'); history.replaceState(null, '', u2.pathname + u2.search + u2.hash);
     } catch (e) { console.warn('test settings:', e); }
-    if (clef) MTGClef.remember(clef);
-    hide(); T.n = 0; T.running = true; T.allow = true; watchState(); setTimeout(() => { T.allow = false; }, 2500);   // some games start a moment later (a view transition)
+    if (clef && !T.try) MTGClef.remember(clef);
+    hide(); T.n = 0; T.running = true; T.allow = true; if (!T.try) watchState(); setTimeout(() => { T.allow = false; }, 2500);   // some games start a moment later (a view transition)
     T.cfg.start();
   }
   async function finish(r) {
@@ -1516,7 +1522,8 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
     {   // every finished try is saved now (its result goes in the log); the best only changes when it improved
       const log = (Array.isArray(T.result && T.result.log) ? T.result.log : []).slice(); if (log.length) log[log.length - 1] = { ...log[log.length - 1], e: Date.now(), v: value };
       const next = { ...T.result, ...(improved ? { best: value, best_acc: acc, best_score: score } : {}), log };
-      try { await run(f => f.fs.setDoc(ref(f), { ...next, updated_at: f.fs.serverTimestamp() })); T.result = next; } catch (e) { saved = false; }
+      if (T.try) T.result = next;
+      else try { await run(f => f.fs.setDoc(ref(f), { ...next, updated_at: f.fs.serverTimestamp() })); T.result = next; } catch (e) { saved = false; }
     }
     const lf = left(), early = !!r.quit;
     const e = show(`
@@ -1528,7 +1535,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
         <div class="fact"><small>Tries used</small><b>${T.result.tries}${t.tries ? ' / ' + t.tries : ''}</b></div>
       </div>
       ${short ? `<p class="err">You answered ${T.n || 0} of the ${minN()} questions this test needs, so the missing ones count as wrong.</p>` : ''}
-      ${saved ? `<p>${improved ? 'New best score saved for your teacher.' : 'Your best score stays saved for your teacher.'}</p>` : '<p class="err" role="alert">Your score could not be saved. Tell your teacher before you leave this page.</p>'}
+      ${T.try ? '<p>Teacher try: nothing was saved.</p>' : saved ? `<p>${improved ? 'New best score saved for your teacher.' : 'Your best score stays saved for your teacher.'}</p>` : '<p class="err" role="alert">Your score could not be saved. Tell your teacher before you leave this page.</p>'}
       <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
         ${lf > 0 ? '<button class="go" type="button" id="mtgAgain" data-focus>Take it again</button>' : ''}
         <button class="${lf > 0 ? 'alt' : 'go'}" type="button" id="mtgHome"${lf > 0 ? '' : ' data-focus'}>${lf > 0 ? 'Back to home' : 'Done'}</button>
@@ -1546,13 +1553,14 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
   async function init() {
     show('<h2>Music Theory News Desk</h2><h1>Loading test</h1><p>One moment.</p>');
     const p = profile();
-    if (!p) return bail('Sign in on the home page with your name and class code, then open the test again.');
+    if (!p && !T.try) return bail('Sign in on the home page with your name and class code, then open the test again.');
     try {
       const snap = await run(({ fs, db }) => fs.getDoc(fs.doc(db, 'tests', T.id)));
       if (!snap.exists()) return bail("That test doesn't exist any more. Check the home page for your teacher's current tests.");
       const t = snap.data(); T.doc = t;
       if (t.game !== T.cfg.game) return bail('This test is for ' + (GAME_NAMES[t.game] || 'a different game') + '. Open it from the home page.');
       const ms = v => v && typeof v.toMillis === 'function' ? v.toMillis() : v && v.seconds ? v.seconds * 1000 : 0, now = Date.now();
+      if (T.try) { t.className = 'Teacher try'; T.result = null; return lobby(); }   // open, closed or upcoming: the teacher sees it as a student would
       if (!t.open) return bail('This test is closed right now. Ask your teacher to open it.');
       if (ms(t.opens_at) > now) return bail('This test opens ' + new Date(ms(t.opens_at)).toLocaleString(undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '.');
       if (ms(t.closes_at) && ms(t.closes_at) < now) return bail('This test has ended.');
