@@ -1435,7 +1435,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
   const metric = (acc, score) => T.doc.grade === 'score' ? score : acc;
   // At least MIN_N answers (2026-12-14, David: lock tests down): an accuracy test ended with fewer answers counts the missing ones as wrong,
   // so 3 right and End is not 100%. Answers are counted from the game's own MTG_HIST 'mtghist' events. The Big Score is a fixed 5 layers, so not counted.
-  const MIN_N = 20, minOn = () => T.cfg && T.cfg.game !== 'rhythm' && T.doc && T.doc.grade !== 'score';
+  const minN = () => Math.max(1, Math.min(500, +(T.doc && T.doc.min_n) || 20)), minOn = () => T.cfg && T.cfg.game !== 'rhythm' && T.doc && T.doc.grade !== 'score';
   addEventListener('mtghist', e => { if (T.running && e.detail && e.detail.type === 'note') T.n = (T.n || 0) + 1; });
   const home = () => { location.href = HUB; };
   // "Student picks" clef (2026-12-09): picked on this screen before the first try, then the same clef for every try
@@ -1462,7 +1462,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
       </div>
       ${pc && !lc ? `<div id="mtgClef"><small style="display:block;margin-bottom:6px;font:700 12px Arial,Helvetica,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#93a6c8">Your clef (locked once you begin)</small>${MTGClef.row(T.clef, true)}</div>` : ''}
       ${note ? `<p class="err" role="alert">${esc(note)}</p>` : ''}
-      <p style="font-size:16px;color:#93a6c8">Reloading or leaving the page after you begin counts as a try.${minOn() ? ` Answer at least ${MIN_N} questions: ending sooner counts the missing ones as wrong.` : ''}</p>
+      <p style="font-size:16px;color:#93a6c8">Reloading or leaving the page after you begin counts as a try.${minOn() ? ` Answer at least ${minN()} questions: ending sooner counts the missing ones as wrong.` : ''}</p>
       ${block ? `<p class="err">${st === 'paused' ? 'Your teacher paused this test. Wait, then reload this page.' : st === 'ended' ? 'Your teacher ended this test.' : 'You have used all your tries for this test.'}</p>` : ''}
       <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
         <button class="go" type="button" id="mtgGo" data-focus${block || (pc && !lc && !T.clef) ? ' disabled' : ''}>${used ? 'Begin another try' : 'Begin the test'}</button>
@@ -1509,7 +1509,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
     if (!T.active || !T.running || !T.doc) return false;
     T.running = false;
     let acc = Math.max(0, Math.min(100, Math.round(r.acc || 0))); const score = Math.max(0, Math.min(1000000, Math.round(r.score || 0)));
-    let short = false; if (minOn() && (T.n || 0) < MIN_N && acc > 0) { acc = Math.round(acc * (T.n || 0) / MIN_N); short = true; }
+    let short = false; if (minOn() && (T.n || 0) < minN() && acc > 0) { acc = Math.round(acc * (T.n || 0) / minN()); short = true; }
     const value = metric(acc, score), t = T.doc, cur = T.result || { best: 0, tries: 1 };
     const improved = value > cur.best; let saved = true;
     {   // every finished try is saved now (its result goes in the log); the best only changes when it improved
@@ -1526,7 +1526,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
         <div class="fact"><small>Your best</small><b>${T.result.best}${unit()}</b></div>
         <div class="fact"><small>Tries used</small><b>${T.result.tries}${t.tries ? ' / ' + t.tries : ''}</b></div>
       </div>
-      ${short ? `<p class="err">You answered ${T.n || 0} of the ${MIN_N} questions a test needs, so the missing ones count as wrong.</p>` : ''}
+      ${short ? `<p class="err">You answered ${T.n || 0} of the ${minN()} questions this test needs, so the missing ones count as wrong.</p>` : ''}
       ${saved ? `<p>${improved ? 'New best score saved for your teacher.' : 'Your best score stays saved for your teacher.'}</p>` : '<p class="err" role="alert">Your score could not be saved. Tell your teacher before you leave this page.</p>'}
       <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
         ${lf > 0 ? '<button class="go" type="button" id="mtgAgain" data-focus>Take it again</button>' : ''}
