@@ -976,6 +976,19 @@ html[data-skin="day"] .icon-pick button .ic-svg{color:var(--text)}
 .bs-steps li.done::before{content:"✓ "}
 @media (max-width:700px){.bs-steps{display:none}}
 @media (min-width:701px){ .fb-next{display:none} }
+
+/* 2026-12-15 clean-up step 3: Agent ▾ menu (laptops) */
+.agent-menu{position:relative}
+.agent-menu .agent-strip{cursor:pointer;user-select:none}
+.agent-menu .agent-strip:hover,.agent-menu .agent-strip[aria-expanded="true"]{border-color:var(--accent,#f0c04a)}
+.agent-caret{color:var(--muted);font-size:12px}
+.agent-pop{position:absolute;right:0;top:calc(100% + 8px);z-index:70;width:280px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px;box-shadow:0 18px 40px -10px rgba(0,0,0,.55)}
+.agent-pop .rank-box{display:flex!important;flex-wrap:wrap;margin-bottom:10px}
+.agent-pop .rank-bar{flex:1;min-width:80px}
+.agent-list{display:flex;flex-direction:column;gap:6px}
+.agent-list > .btn,.agent-list .skin-menu > .btn{width:100%;justify-content:flex-start}
+.agent-list .lbl{display:inline!important}
+.agent-list .skin-pop{right:auto;left:0;top:calc(100% + 6px);width:min(440px,90vw)}
 </style>
 <style>
 /* Music Theory Games home link: the same in every game, on its own row at the top left of the header */
@@ -2928,7 +2941,27 @@ document.addEventListener('click', e => {
 }, true);
 $('#setDone').addEventListener('click', () => setupOpen(false));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('setup-open')) { setupOpen(false); e.stopPropagation(); } }, true);
-if (innerWidth > 700) { const ta = document.querySelector('.top-actions'); if (ta && $('#agentStrip')) ta.prepend($('#agentStrip')); }
+// Step 3: on laptops the header is just  [Agent ▾] [🔊]. The Agent menu holds the rank, Skins, Most Wanted, Mission Debrief and Teacher Dashboard
+// (the same buttons, moved, so every click handler still works).
+if (innerWidth > 700) {
+  const ta = document.querySelector('.top-actions'), strip = $('#agentStrip');
+  if (ta && strip) {
+    const wrap = document.createElement('div'); wrap.className = 'agent-menu';
+    const pop = document.createElement('div'); pop.className = 'agent-pop'; pop.id = 'agentPop'; pop.hidden = true; pop.setAttribute('role', 'menu');
+    ta.prepend(wrap); wrap.append(strip, pop);
+    strip.setAttribute('role', 'button'); strip.tabIndex = 0; strip.setAttribute('aria-haspopup', 'menu'); strip.setAttribute('aria-expanded', 'false');
+    strip.insertAdjacentHTML('beforeend', '<span class="agent-caret" aria-hidden="true">▾</span>');
+    const rank = strip.querySelector('.rank-box'); if (rank) pop.append(rank);
+    const list = document.createElement('div'); list.className = 'agent-list'; pop.append(list);
+    [document.querySelector('.skin-menu'), $('#mwBtn'), $('#reportBtn'), $('#teacherBtn')].forEach(b => { if (b) list.append(b); });
+    const show = open => { pop.hidden = !open; strip.setAttribute('aria-expanded', String(open)); };
+    strip.addEventListener('click', () => show(pop.hidden));
+    strip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); show(pop.hidden); } });
+    document.addEventListener('click', e => { if (!pop.hidden && !e.target.closest('.agent-menu') && !e.target.closest('.skin-pop')) show(false); });
+    list.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'skinBtn' && !e.target.closest('.skin-pop')) show(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) show(false); });
+  }
+}
 $('#moreBtn').addEventListener('click', () => {
   const open = $('#more').hidden;
   $('#more').hidden = !open; $('#moreBtn').setAttribute('aria-expanded', String(open));
