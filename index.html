@@ -365,6 +365,7 @@ h1 small{display:block;font-size:12px;font-weight:500;color:var(--muted);letter-
   .feedback{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:12px;margin-top:4px;padding-top:6px}
   .feedback .fb-msg,.feedback .fb-fix{margin:0}
   .feedback .fb-next{display:none}
+  .feedback .spy-stamp{position:relative;left:auto;top:auto;order:-1;flex:none}   /* 2026-12-15: the stamp sits beside the result, never on top of it */
 }
 .fix-label span{font-weight:600;text-transform:none;letter-spacing:0;color:#6b7385}
 .rhythm .slot.same{opacity:.35}
@@ -966,6 +967,15 @@ html[data-skin="day"] .icon-pick button .ic-svg{color:var(--text)}
   .mtgfb-foot{padding:4px 12px 6px!important}
 }
 @media (min-width:701px) and (max-height:900px){ .piano{height:118px} .mel-start{margin:2px 0!important} }
+
+/* 2026-12-15 clean-up step 2: 1 Listen · 2 Build · 3 Check, lit as you go */
+.bs-steps{display:flex;gap:6px;list-style:none;margin:0;padding:0;flex:none}
+.bs-steps li{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+.bs-steps li.on{border-color:var(--accent,#f0c04a);color:var(--text);background:color-mix(in srgb,var(--accent,#f0c04a) 18%,transparent)}
+.bs-steps li.done{color:#3ddc84;border-color:color-mix(in srgb,#3ddc84 50%,transparent)}
+.bs-steps li.done::before{content:"✓ "}
+@media (max-width:700px){.bs-steps{display:none}}
+@media (min-width:701px){ .fb-next{display:none} }
 </style>
 <style>
 /* Music Theory Games home link: the same in every game, on its own row at the top left of the header */
@@ -1126,6 +1136,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
     <section class="card" id="questionCard" aria-label="Question">
       <div class="card-head">
         <div class="qmeta"><span class="ts-badge" id="tsBadge">4/4</span><span class="muted" id="qInfo">2 measures</span></div>
+        <ol class="bs-steps" id="rSteps" aria-label="Steps"><li data-k="0">1 Listen</li><li data-k="1">2 Build it</li><li data-k="2">3 Check</li></ol>
         <div class="status" id="status" aria-live="polite"></div>
         <div class="edit-tools">
           <button class="btn btn-sm set-chip" type="button" data-set-open title="Level, meter, length and more">⚙ Level &amp; options</button>
@@ -1218,6 +1229,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
     <section class="card" id="melCard" aria-label="Melody question">
       <div class="card-head">
         <div class="qmeta"><span class="ts-badge" id="melKeyBadge">C major</span><span class="muted" id="melInfo"></span></div>
+        <ol class="bs-steps" id="mSteps" aria-label="Steps"><li data-k="0">1 Listen</li><li data-k="1">2 Play it back</li><li data-k="2">3 Check</li></ol>
         <div class="status" id="melStatus" aria-live="polite"></div>
         <div class="edit-tools">
           <button class="btn btn-sm set-chip" type="button" data-set-open title="Level, keys and more">⚙ Level &amp; options</button>
@@ -2730,6 +2742,8 @@ function populateSounds() {
 }
 
 // ---------- UI refresh ----------
+// 2026-12-15 clean-up: light the step pills (0 Listen, 1 Build, 2 Check, 3 all done)
+function stepPills(id, k) { const ol = document.getElementById(id); if (!ol) return; [...ol.children].forEach((li, n) => { li.className = n < k ? 'done' : n === k ? 'on' : ''; }); }
 function updateUI() {
   if (S.app === 'melody') { melUI(); return; }
   const inChallenge = S.mode === 'challenge';
@@ -2745,6 +2759,7 @@ function updateUI() {
 
   const filled = S.answer.filter(Boolean).length;
   const full = filled === S.answer.length;
+  stepPills('rSteps', S.checked ? 3 : full ? 2 : (filled || S.qPlays) ? 1 : 0);
   els.deleteBtn.disabled = S.checked || !filled || (S.selected != null && !S.answer[S.selected]);
   els.clearBtn.disabled = S.checked || !filled;
   els.playABtn.disabled = !filled;
@@ -2758,7 +2773,7 @@ function updateUI() {
     els.playQBtn.classList.add('btn-q');
     els.playQBtn.classList.remove('btn-extra');
     els.playQBtn.querySelector('span').firstChild.textContent = 'Play it ';
-    els.checkLabel.textContent = S.checked ? 'Next rhythm' : 'Check';
+    els.checkLabel.textContent = S.checked ? 'Next lock →' : 'Check';
     $('#playALabel').textContent = 'Play mine';
     els.checkBtn.disabled = S.checked ? Date.now() < S.nextLockUntil : !full;
   }
@@ -5429,6 +5444,7 @@ function melUI() {
   $('#melStart').innerHTML = `Starts on <b>${esc(degLabel(k, q.notes[0].d, 'both'))}</b> (${esc(degLabel(k, q.notes[0].d, 'letters'))}) · shaded blue on the piano <button class="btn btn-sm key-btn" type="button" data-key title="Hear the I–IV–V–I chords again (K key)">🎹 Hear the key</button>`;
   const total = m.ans.reduce((a, n) => a + n.dur, 0), cap = q.mu * q.measures;
   const complete = total === cap && m.ans.every(n => n.d != null);
+  stepPills('mSteps', m.checked ? 3 : complete ? 2 : (m.ans.some(n => n.d != null) || m.plays) ? 1 : 0);
   $('#melHint').hidden = m.checked;
   $('#melHint').textContent = ghostMode()
     ? 'Tap a piano key for each note. Tap a note on the staff to change it.'
@@ -5444,7 +5460,7 @@ function melUI() {
   els.playsBadge.hidden = true;
   els.playABtn.disabled = !m.ans.some(n => n.d != null);
   els.stopBtn.disabled = !m.playing;
-  els.checkLabel.textContent = m.checked ? 'Next melody' : 'Check';
+  els.checkLabel.textContent = m.checked ? 'Next lock →' : 'Check';
   $('#playALabel').textContent = 'Play mine';
   els.checkBtn.disabled = m.checked ? Date.now() < m.lockUntil : !complete;
   if (heist) heistBarUI(complete, m.lockUntil, m.checked);
