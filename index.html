@@ -278,7 +278,7 @@ h1 small{display:block;font-size:12px;font-weight:500;color:var(--muted);letter-
 .pill.answer{background:var(--a-soft);color:var(--a)}
 .edit-tools{display:flex;gap:8px}
 .staff-wrap{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-gutter:stable;margin:0 -4px;padding:0 4px;scroll-behavior:smooth}
-.staff{width:100%}
+.staff{width:100%;text-align:center}.staff > svg{display:inline-block;vertical-align:top}
 .hint{margin:4px 0 0;font-size:13px;color:var(--muted);text-align:center}
 .feedback{margin-top:8px;border-top:1px solid var(--border);padding-top:10px}
 .fb-msg{font-weight:700;font-size:16px;text-align:center;margin-bottom:4px}
@@ -948,6 +948,24 @@ html[data-skin="day"] .icon-pick button .ic-svg{color:var(--text)}
 
 /* "✉ Messages" link to the All games dashboard (added 2026-10-18) */
 .mtg-msgn{display:inline-block;min-width:18px;margin-left:6px;padding:1px 5px 0;border-radius:999px;background:#c0392b;color:#fff;font:700 11px/1.4 system-ui,sans-serif;letter-spacing:0;text-align:center;vertical-align:middle}
+
+/* ===== 2026-12-15 clean-up: one steady frame on laptops (no page zoom), settings in a pop-up ===== */
+.set-chip{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.setup .set-done{display:none}
+@media (min-width:701px){
+  .bs-title small{display:none}
+  .top-actions .agent-strip{margin:0;padding:3px 12px 3px 6px;border-radius:999px;gap:8px;min-height:0}
+  .top-actions .agent-strip .rank-box{display:none}
+  .top-actions .agent-strip .agent-avatar{width:26px;height:26px}
+  .top-actions .agent-strip .agent-id{line-height:1.1}
+  #hint,#melHint{display:none}
+  #setup{display:none}
+  body.setup-open #setup{display:block;position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:60;width:min(900px,94vw);max-height:calc(100vh - 110px);overflow:auto;
+    background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px 16px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+  body.setup-open .setup .set-done{display:inline-flex}
+  .mtgfb-foot{padding:4px 12px 6px!important}
+}
+@media (min-width:701px) and (max-height:900px){ .piano{height:118px} .mel-start{margin:2px 0!important} }
 </style>
 <style>
 /* Music Theory Games home link: the same in every game, on its own row at the top left of the header */
@@ -1110,6 +1128,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
         <div class="qmeta"><span class="ts-badge" id="tsBadge">4/4</span><span class="muted" id="qInfo">2 measures</span></div>
         <div class="status" id="status" aria-live="polite"></div>
         <div class="edit-tools">
+          <button class="btn btn-sm set-chip" type="button" data-set-open title="Level, meter, length and more">⚙ Level &amp; options</button>
           <button class="btn btn-sm" id="deleteBtn" type="button" title="Delete selected slot (Delete key)" aria-label="Delete selected slot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 5h11v14H9l-6-7z"/><path d="m12 9 5 6m0-6-5 6" stroke-linecap="round"/></svg><span class="only-wide">Delete</span></button>
           <button class="btn btn-sm" id="clearBtn" type="button">Clear All</button>
         </div>
@@ -1149,6 +1168,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
         <label class="dd" id="ddMeterWrap"><span>Meter</span><select id="ddMeter"><option value="simple">Simple (2/4, 3/4, 4/4)</option><option value="compound">Compound (6/8, 9/8, 12/8)</option></select></label>
         <label class="dd" id="ddThirdWrap"><span id="ddThirdName">Length</span><select id="ddThird"></select></label>
         <button class="btn more-btn" id="moreBtn" type="button" aria-expanded="false" aria-controls="more">⚙ More options</button>
+        <button class="btn btn-primary set-done" id="setDone" type="button">Done</button>
       </div>
       <div class="more" id="more" hidden>
         <div class="mtabs" role="tablist" aria-label="More options">
@@ -1200,6 +1220,7 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
         <div class="qmeta"><span class="ts-badge" id="melKeyBadge">C major</span><span class="muted" id="melInfo"></span></div>
         <div class="status" id="melStatus" aria-live="polite"></div>
         <div class="edit-tools">
+          <button class="btn btn-sm set-chip" type="button" data-set-open title="Level, keys and more">⚙ Level &amp; options</button>
           <button class="btn btn-sm" id="melDelete" type="button" title="Delete the selected note (Delete key)">⌫<span class="only-wide">&nbsp;Delete</span></button>
           <button class="btn btn-sm" id="melClear" type="button">Clear All</button>
         </div>
@@ -2237,7 +2258,14 @@ function renderMount(m) {
   const props = m.getProps();
   if (!props) { m.el.innerHTML = ''; return; }
   m.lastW = w;
-  m.el.innerHTML = (props.render || renderRhythm)({ ...props, cw: w });
+  const draw = cw => (props.render || renderRhythm)({ ...props, cw });
+  let html = draw(w);
+  const maxH = typeof staffMaxH === 'function' ? staffMaxH(m.el) : 9999, hm = /height="(\d+)"/.exec(html), h = hm ? +hm[1] : 0;
+  m.el.innerHTML = html; m.natH = h;
+  if (h > maxH + 1) {                                  // too tall for the room left: scale it down (centered) so the page never grows
+    const svg = m.el.querySelector('svg'), wm = /width="(\d+(?:\.\d+)?)"/.exec(html), k = maxH / h;
+    if (svg && wm) { svg.setAttribute('width', String(Math.floor(+wm[1] * k))); svg.setAttribute('height', String(Math.floor(maxH))); }
+  }
 }
 
 /* =====================================================================
@@ -2877,6 +2905,15 @@ $('#ddThird').addEventListener('change', e => {
   if (S.settings.mission === 'melody') { S.settings.mel.mode = e.target.value; saveSettings(); melNew(); return; }
   S.settings.measures = +e.target.value; saveSettings(); newPracticeRhythm();
 });
+// 2026-12-15 clean-up: Level & options open as a pop-up on laptops; the agent strip sits in the header
+function setupOpen(open) { document.body.classList.toggle('setup-open', open); }
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-set-open]') || e.target.closest('#readySum')) { e.preventDefault(); setupOpen(!document.body.classList.contains('setup-open')); return; }
+  if (document.body.classList.contains('setup-open') && !e.target.closest('#setup') && !e.target.closest('.modal')) setupOpen(false);
+}, true);
+$('#setDone').addEventListener('click', () => setupOpen(false));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('setup-open')) { setupOpen(false); e.stopPropagation(); } }, true);
+if (innerWidth > 700) { const ta = document.querySelector('.top-actions'); if (ta && $('#agentStrip')) ta.prepend($('#agentStrip')); }
 $('#moreBtn').addEventListener('click', () => {
   const open = $('#more').hidden;
   $('#more').hidden = !open; $('#moreBtn').setAttribute('aria-expanded', String(open));
@@ -4127,45 +4164,39 @@ function worstSwapAreas(scn, staffW, bankW, cellH, extra = 0) {
 }
 
 function fitScreen(force) {
-  if (S.app === 'melody') {
-    const big = innerWidth >= 1500 && innerHeight >= 850;
-    // laptop/Chromebook: shrink (never below 75%) so the piano, the setup row and the buttons fit without scrolling
-    const auto = big ? Math.min(innerWidth / 1160, innerHeight / 820) : innerWidth <= 700 ? 1 : Math.max(0.75, Math.min(1, innerHeight / melNeeded()));
-    setZoom(innerWidth <= 700 ? 1 : Math.max(0.6, Math.min(2.2, Math.round(auto * zoomAdj * 100) / 100)));
-    noScroll(); updateZoomLabel(); return;
-  }
-  if (S.mode === 'end' || !S.q) { setZoom(Math.max(0.6, Math.min(2.5, zoomNow))); return; }
-  const scn = fitScenario();
-  const key = [innerWidth, innerHeight, zoomAdj, S.mode, scn.level, scn.measures, scn.tsIds.join()].join('|');
-  if (!force && key === fitKey) return;
-  fitKey = key;
+  // 2026-12-15 clean-up: the page size depends ONLY on the window (and the A-/A+ nudge), never on the question, level, tab or Check,
+  // so nothing jumps. Laptops, Chromebooks and phones: 100%. Big screens (smart board, projector): one steady size that fills them.
   const vw = innerWidth, vh = innerHeight;
-  if (vw <= 700) { setZoom(1); return; }                      // phones use their own layout
-
-  setZoom(1);                                                  // measure at 100%
-  const appEl = document.querySelector('.app');
-  appEl.style.flex = 'none';                                   // measure content height, not the stretched page
-  const appH = appEl.offsetHeight + els.actionbar.offsetHeight - $('#more').offsetHeight;   // an open More options panel may scroll
+  const auto = (vw >= 1500 && vh >= 850) ? Math.min(vw / 1240, vh / 860, 2.2) : 1;
+  const z = vw <= 700 ? 1 : Math.max(0.6, Math.min(2.5, Math.round(auto * zoomAdj * 20) / 20));
+  if (z !== zoomNow || force) setZoom(z);
+  fitStaffs(); updateZoomLabel();
+}
+// Each staff may be at most this tall (CSS px at the current page size); a staff that would be taller is drawn narrower instead.
+function staffMaxH(el) {
+  if (innerWidth <= 700 || !el || !el.offsetParent) return 9999;     // phones scroll their own way; hidden staffs: no limit
+  const z = zoomNow || 1, vh = innerHeight / z;
+  const appEl = document.querySelector('.app'), ab = els.actionbar, ft = document.querySelector('.mtgfb-foot');
+  appEl.style.flex = 'none';                                         // the content's own height, not the stretched page
+  const docH = (appEl.offsetHeight + (ab && ab.offsetParent ? ab.offsetHeight : 0) + (ft ? ft.offsetHeight : 0)) * 1, cur = el.offsetHeight;
   appEl.style.flex = '';
-  const staffW = els.staff.clientWidth || 1000, bankW = els.bank.clientWidth || staffW;
-  const cell = els.bank.querySelector('.cell-btn');
-  const cellH = cell ? cell.offsetHeight : 67;
-  if (!els.bankWrap.hidden) swapCache = appH - els.staffWrap.offsetHeight - els.bankWrap.offsetHeight;
-  const chrome = swapCache != null ? swapCache : appH - els.staffWrap.offsetHeight;
-  const worst = worstSwapAreas(scn, staffW, bankW, cellH, 0);
-  // after Check the answer bank and hint give way to the correct rhythm (one more staff) and a one or two line message;
-  // size the page for whichever is taller, so pressing Check never shrinks the page
-  const checkedH = chrome - (els.hint.hidden ? 0 : els.hint.offsetHeight) + worst.staffH * 2 + 12 + 96;
-  const needed = Math.max(chrome + worst.staffH + worst.swap, checkedH) + 12;
-  const contentW = Math.min(1120, vw) + 40;
-
-  let auto;
-  if (vw >= 1500 && vh >= 850) auto = Math.min(vw / contentW, vh / needed, 2.2);  // big screen: fill it
-  else auto = Math.min(1, vh / needed);                                            // laptop/Chromebook: shrink only if needed
-  auto = Math.max(0.75, auto);
-  const seen = checkedFit()[fitMemoKey(scn)];                 // a checked answer on this screen and level needed this much
-  setZoom(Math.max(0.6, Math.min(2.5, Math.round(auto * zoomAdj * 100) / 100, seen || 9)));
-  noScroll(); updateZoomLabel();
+  const svg = el.querySelector('svg'), pad = svg ? cur - svg.getBoundingClientRect().height / z : 16;   // the box's own padding
+  const room = cur + (vh - docH) - pad - 2;                            // the staff's height + whatever is left (or missing) on screen
+  const pair = { staff: 'correctStaff', correctStaff: 'staff', melStaff: 'melCorrect', melCorrect: 'melStaff' }[el.id];
+  const mate = pair && document.getElementById(pair);
+  if (mate && mate.offsetParent && mate.querySelector('svg')) {      // after Check: the answer and the correct one share the room evenly
+    const msvg = mate.querySelector('svg'), mpad = mate.offsetHeight - msvg.getBoundingClientRect().height / z;
+    return Math.max(70, Math.floor((cur - pad + mate.offsetHeight - mpad + (vh - docH) - 4) / 2));
+  }
+  return Math.max(80, Math.round(room));
+}
+function fitStaffs() {
+  document.querySelectorAll('.staff').forEach(el => {
+    const m = el._mount, svg = el.querySelector('svg');
+    if (!m || !el.clientWidth || !svg || !m.natH) return;
+    const want = Math.min(m.natH, staffMaxH(el)), now = +svg.getAttribute('height') || 0;
+    if (Math.abs(want - now) > 3) renderMount(m);         // only redraw when the room really changed (no loops)
+  });
 }
 // The size a checked answer needed, per window size and level, kept on this device (localStorage bs_fit_v1), so after the first
 // Check every later question starts at that size and pressing Check never shrinks the page.
@@ -4177,16 +4208,7 @@ function rememberCheckedFit(){
 }
 // David's rule (2026-10-21): no game screen ever scrolls. After the size is picked, shrink a little more
 // if the page (footer and the checked answer included) is still taller than the window. Phones scroll.
-function noScroll() {
-  const mv = document.getElementById('melodyView');
-  if (innerWidth <= 700 || zoomAdj > 1 || (els.playView.hidden && mv.hidden)) return;
-  for (let k = 0; k < 6; k++) {
-    const sh = document.documentElement.scrollHeight, ih = innerHeight;
-    if (sh <= ih + 1 || zoomNow <= 0.6) break;
-    setZoom(Math.max(0.6, Math.floor(zoomNow * Math.min(0.99, ih / sh) * 100) / 100));
-  }
-  rememberCheckedFit();
-}
+function noScroll() { fitStaffs(); }   // 2026-12-15: the page no longer shrinks; only the staffs fit the room left (staffMaxH)
 
 // Height of the melody screen at 100%, sized for answering (piano showing); while the answer is
 // being checked, the correct melody is extra and may scroll, so the size doesn't jump.
