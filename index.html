@@ -1611,7 +1611,11 @@ html[data-skin="day"] .mtg-hint { box-shadow: 0 8px 20px -8px rgba(20,40,80,.35)
     return true;
   }
   // the game went back to its own settings screen: show the test screen again (a run that was left counts as a try)
-  T.menu = () => { if (!T.doc) return false; lobby(); return true; };
+  // Leaving a try early (2026-12-16, Mr W.: Earshot tests showed no score): going back to the game's menu or closing the tab used to
+  // leave the try counted with no result. Now it ends the try with the answers given so far (the missing ones count as wrong).
+  const quitTry = () => finish({ acc: T.n ? Math.round((T.r || 0) / T.n * 100) : 0, score: 0, quit: true });
+  T.menu = () => { if (!T.doc) return false; if (T.running) { quitTry(); return true; } lobby(); return true; };
+  addEventListener('pagehide', () => { if (T.running && !T.try) quitTry(); });
   T.finish = finish;
   T.setup = cfg => { T.cfg = cfg; init(); };
 
